@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Халық Маркет</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f7f4;color:#222}
+header{background:#087b45;color:white;text-align:center;padding:25px 12px}
+header h1{margin:0;font-size:29px}
+nav{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;background:white;padding:12px}
+button{background:#087b45;color:white;border:0;padding:11px 14px;border-radius:8px;cursor:pointer;margin:3px}
+button:disabled{background:#999;cursor:not-allowed}
+input,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc;border-radius:8px}
+main{max-width:1100px;margin:auto;padding:15px}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px}
+.product,.panel,.cart-item{background:white;border-radius:12px;padding:13px;margin-bottom:12px;box-shadow:0 2px 7px #0001}
+.product img{width:100%;height:160px;object-fit:cover;border-radius:8px}
+.price{color:#087b45;font-weight:bold}
+.hidden{display:none!important}
+.danger{background:#c0392b}
+.secondary{background:#555}
+.stock{color:#666;font-size:13px}
+.cart-item{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+footer{text-align:center;padding:20px;color:#666}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>ХАЛЫҚ МАРКЕТ</h1>
+<p>Үйге де, тойға да қажеттің бәрі бір жерде</p>
+<p>Жұмыс уақыты: 10:00–19:00</p>
+</header>
+
+<nav>
+<button onclick="showPage('shop')">Басты бет</button>
+<button onclick="showPage('cart')">Себет 🛒 <span id="cartCount">0</span></button>
+<button onclick="showPage('admin')">Әкімші бөлімі</button>
+</nav>
+
+<main>
+
+<section id="shop">
+<h2>Тауарлар каталогы</h2>
+<input id="search" type="search" placeholder="Тауарды іздеу..." oninput="renderProducts()">
+<div id="products" class="products"></div>
+</section>
+
+<section id="cart" class="hidden">
+<h2>Менің себетім</h2>
+<div id="cartItems"></div>
+<h3 id="total">Жалпы сомасы: 0 ₸</h3>
+
+<div class="panel">
+<h3>Тапсырыс мәліметтері</h3>
+<input id="customerName" placeholder="Аты-жөніңіз">
+<input id="customerPhone" type="tel" placeholder="Телефон нөміріңіз">
+<input id="customerAddress" placeholder="Жеткізу мекенжайы">
+<button onclick="orderWhatsApp()">WhatsApp арқылы тапсырыс беру</button>
+</div>
+</section>
+
+<section id="admin" class="hidden">
+<h2>Әкімші бөлімі</h2>
+
+<div class="panel">
+<h3>Жаңа тауар қосу</h3>
+
+<label>Тауардың атауы</label>
+<input id="pname" placeholder="Мысалы: Кастрөлдер жиынтығы">
+
+<label>Бағасы</label>
+<input id="pprice" type="number" min="1" placeholder="Бағасы (₸)">
+
+<label>Қоймадағы саны (дана)</label>
+<input id="pstock" type="number" min="0" step="1" placeholder="Мысалы: 10">
+
+<label>Тауар санаты</label>
+<select id="pcategory">
+<option>Ыдыс-аяқ</option>
+<option>Кастрөлдер</option>
+<option>Шәйнектер</option>
+<option>Жастықтар</option>
+<option>Тойға арналған заттар</option>
+<option>Сыйлықтар</option>
+<option>Басқа тауарлар</option>
+</select>
+
+<label>Тауардың суреті</label>
+<input id="pimage" type="file" accept="image/*">
+
+<button onclick="addProduct()">Тауарды сақтау</button>
+</div>
+
+<h3>Қоймадағы тауарлар</h3>
+<div id="adminProducts"></div>
+</section>
+
+</main>
+
+<footer>
+<p>Халық Маркет © 2026</p>
+<p>Сізге сапалы қызмет көрсетуге дайынбыз!</p>
+</footer>
+
+<script>
+"use strict";
+
+// Дүкеннің WhatsApp нөмірі
+const WHATSAPP_NUMBER = "77027469400";
+
+function loadData(key) {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+let products = loadData("hm_products");
+let cart = loadData("hm_cart");
+
+function saveData() {
+  try {
+    localStorage.setItem("hm_products", JSON.stringify(products));
+    localStorage.setItem("hm_cart", JSON.stringify(cart));
+    return true;
+  } catch (error) {
+    alert("Сақтау мүмкін болмады. Браузер жадында орын жеткіліксіз.");
+    return false;
+  }
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, function(char) {
+    return {
+      "&":"&amp;",
+      "<":"&lt;",
+      ">":"&gt;",
+      '"':"&quot;",
+      "'":"&#39;"
+    }[char];
+  });
+}
+
+function money(value) {
+  return Number(value).toLocaleString("kk-KZ") + " ₸";
+}
+
+function showPage(page) {
+  ["shop","cart","admin"].forEach(function(id) {
+    document.getElementById(id).classList.add("hidden");
+  });
+
+  document.getElementById(page).classList.remove("hidden");
+
+  if(page === "cart") renderCart();
+  if(page === "admin") renderAdmin();
+}
+
+function renderProducts() {
+  const box = document.getElementById("products");
+  const search = document.getElementById("search").value.toLowerCase().trim();
+
+  box.innerHTML = "";
+
+  const filtered = products.filter(function(p) {
+    return p.name.toLowerCase().includes(search);
+  });
+
+  if(filtered.length === 0) {
+    box.textContent = "Әзірге тауар жоқ.";
+    return;
+  }
+
+  filtered.forEach(function(p) {
+    const card = document.createElement("div");
+    card.className = "product";
+
+    const stock = Number(p.stock) || 0;
+
+    card.innerHTML = `
+      <img src="${p.image}" alt="${escapeHTML(p.name)}">
+      <h3>${escapeHTML(p.name)}</h3>
+      <p>${escapeHTML(p.category)}</p>
+      <p class="price">${money(p.price)}</p>
+      <p class="stock">${stock > 0 ? "Қоймада: " + stock + " дана" : "Сатылып кетті"}</p>
+      <button ${stock <= 0 ? "disabled" : ""}
+        onclick="addToCart(${Number(p.id)})">
+        ${stock <= 0 ? "Тауар жоқ" : "Себетке қосу"}
+      </button>
+    `;
+
+    box.appendChild(card);
+  });
+}
+
+function addProduct() {
+  const name = document.getElementById("pname").value.trim();
+  const price = Number(document.getElementById("pprice").value);
+  const stock = Number(document.getElementById("pstock").value);
+  const category = document.getElementById("pcategory").value;
+  const file = document.getElementById("pimage").files[0];
+
+  if(!name || !Number.isFinite(price) || price <= 0 ||
+     !Number.isInteger(stock) || stock < 0 || !file) {
+    alert("Тауар атауын, бағасын, санын және суретін дұрыс енгізіңіз.");
+    return;
+  }
+
+  if(!file.type.startsWith("image/")) {
+    alert("Сурет файлын таңдаңыз.");
+    return;
+  }
+
+  if(file.size > 2 * 1024 * 1024) {
+    alert("Сурет көлемі 2 МБ-тан аспауы керек.");
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = function() {
+    products.push({
+      id: Date.now(),
+      name: name,
+      price: price,
+      stock: stock,
+      category: category,
+      image: reader.result
+    });
+
+    if(!saveData()) {
+      products.pop();
+      return;
+    }
+
+    document.getElementById("pname").value = "";
+    document.getElementById("pprice").value = "";
+    document.getElementById("pstock").value = "";
+    document.getElementById("pimage").value = "";
+
+    renderProducts();
+    renderAdmin();
+
+    alert("Тауар сәтті сақталды!");
+  };
+
+  reader.onerror = function() {
+    alert("Суретті оқу мүмкін болмады.");
+  };
+
+  reader.readAsDataURL(file);
+}
+
+function addToCart(id) {
+  const product = products.find(function(p) {
+    return Number(p.id) === id;
+  });
+
+  if(!product) return;
+
+  const item = cart.find(function(p) {
+    return Number(p.id) === id;
+  });
+
+  const inCart = item ? Number(item.qty) : 0;
+
+  if(inCart >= Number(product.stock)) {
+    alert("Қоймада қалған тауар саны: " + product.stock + " дана.");
+    return;
+  }
+
+  if(item) {
+    item.qty++;
+  } else {
+    cart.push({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      qty: 1
+    });
+  }
+
+  if(!saveData()) {
+    if(item) item.qty--;
+    else cart.pop();
+    return;
+  }
+
+  updateCartCount();
+  alert("Тауар себетке қосылды!");
+}
+
+function updateCartCount() {
+  const count = cart.reduce(function(sum,item) {
+    return sum + Number(item.qty);
+  },0);
+
+  document.getElementById("cartCount").textContent = count;
+}
+
+function changeQty(id, amount) {
+  const item = cart.find(function(p) {
+    return Number(p.id) === id;
+  });
+
+  const product = products.find(function(p) {
+    return Number(p.id) === id;
+  });
+
+  if(!item || !product) return;
+
+  const newQty = Number(item.qty) + amount;
+
+  if(newQty > Number(product.stock)) {
+    alert("Қоймада бар саны: " + product.stock + " дана.");
+    return;
+  }
+
+  if(newQty <= 0) {
+    cart = cart.filter(function(p) {
+      return Number(p.id) !== id;
+    });
+  } else {
+    item.qty = newQty;
+  }
+
+  saveData();
+  renderCart();
+  updateCartCount();
+}
+
+function renderCart() {
+  const box = document.getElementById("cartItems");
+  box.innerHTML = "";
+
+  let total = 0;
+
+  cart.forEach(function(item) {
+    total += Number(item.price) * Number(item.qty);
+
+    const row = document.createElement("div");
+    row.className = "cart-item";
+
+    row.innerHTML = `
+      <div>
+        <b>${escapeHTML(item.name)}</b>
+        <p>${money(item.price)} × ${item.qty}</p>
+      </div>
+      <div>
+        <button onclick="changeQty(${Number(item.id)},-1)">−</button>
+        <b>${item.qty} дана</b>
+        <button onclick="changeQty(${Number(item.id)},1)">+</button>
+      </div>
+    `;
+
+    box.appendChild(row);
+  });
+
+  if(cart.length === 0) {
+    box.textContent = "Себетіңіз әзірге бос.";
+  }
+
+  document.getElementById("total").textContent =
+    "Жалпы сомасы: " + money(total);
+}
+
+function renderAdmin() {
+  const box = document.getElementById("adminProducts");
+  box.innerHTML = "";
+
+  if(products.length === 0) {
+    box.textContent = "Әзірге тауар қосылмаған.";
+    return;
+  }
+
+  products.forEach(function(p) {
+    const row = document.createElement("div");
+    row.className = "panel";
+
+    row.innerHTML = `
+      <b>${escapeHTML(p.name)}</b>
+      <p>Бағасы: ${money(p.price)}</p>
+      <p>Қоймадағы саны: ${Number(p.stock)} дана</p>
+      <button onclick="editStock(${Number(p.id)})">
+        Санын өзгерту
+      </button>
+      <button class="danger" onclick="deleteProduct(${Number(p.id)})">
+        Тауарды өшіру
+      </button>
+    `;
+
+    box.appendChild(row);
+  });
+}
+
+function editStock(id) {
+  const product = products.find(function(p) {
+    return Number(p.id) === id;
+  });
+
+  if(!product) return;
+
+  const answer = prompt(
+    "Жаңа тауар санын енгізіңіз:",
+    String(product.stock)
+  );
+
+  if(answer === null) return;
+
+  const newStock = Number(answer);
+
+  if(!Number.isInteger(newStock) || newStock < 0) {
+    alert("Тауар саны 0 немесе одан үлкен бүтін сан болуы керек.");
+    return;
+  }
+
+  const oldStock = product.stock;
+  product.stock = newStock;
+
+  if(!saveData()) {
+    product.stock = oldStock;
+    return;
+  }
+
+  renderAdmin();
+  renderProducts();
+  alert("Тауар саны жаңартылды!");
+}
+
+function deleteProduct(id) {
+  if(!confirm("Бұл тауарды өшіргіңіз келе ме?")) return;
+
+  const oldProducts = products;
+  const oldCart = cart;
+
+  products = products.filter(function(p) {
+    return Number(p.id) !== id;
+  });
+
+  cart = cart.filter(function(p) {
+    return Number(p.id) !== id;
+  });
+
+  if(!saveData()) {
+    products = oldProducts;
+    cart = oldCart;
+    return;
+  }
+
+  renderProducts();
+  renderAdmin();
+  renderCart();
+  updateCartCount();
+}
+
+function orderWhatsApp() {
+  if(cart.length === 0) {
+    alert("Себетіңіз бос!");
+    return;
+  }
+
+  const name = document.getElementById("customerName").value.trim();
+  const phone = document.getElementById("customerPhone").value.trim();
+  const address = document.getElementById("customerAddress").value.trim();
+
+  if(!name || !phone || !address) {
+    alert("Тапсырыс мәліметтерін толық толтырыңыз.");
+    return;
+  }
+
+  // Қоймадағы тауар санының жеткілікті екенін қайта тексеру
+  for(const item of cart) {
+    const product = products.find(function(p) {
+      return Number(p.id) === Number(item.id);
+    });
+
+    if(!product || Number(item.qty) > Number(product.stock)) {
+      alert("«" + item.name + "» тауарының қоймадағы саны жеткіліксіз.");
+      return;
+    }
+  }
+
+  let total = 0;
+  let message = "Сәлеметсіз бе! Халық Маркеттен тапсырыс:\n\n";
+
+  cart.forEach(function(item) {
+    const sum = Number(item.price) * Number(item.qty);
+    total += sum;
+    message += item.name + " × " + item.qty + " дана — " + money(sum) + "\n";
+  });
+
+  message += "\nЖалпы сомасы: " + money(total);
+  message += "\nАты-жөні: " + name;
+  message += "\nТелефон: " + phone;
+  message += "\nМекенжай: " + address;
+
+  const url = "https://wa.me/" + WHATSAPP_NUMBER +
+    "?text=" + encodeURIComponent(message);
+
+  // WhatsApp ашылады. Тапсырысты сатушы растағанша
+  // қоймадағы нақты қалдық өзгермейді.
+  window.open(url, "_blank");
+}
+
+renderProducts();
+updateCartCount();
+
+</script>
+</body>
+</html>
